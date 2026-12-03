@@ -1,12 +1,26 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="refresh" content="0; url=./dist/">
-    <title>SoccerStar</title>
-  </head>
-  <body>
-    <main><a href="./dist/">Open SoccerStar</a></main>
-  </body>
-</html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101411"><title>SoccerStar | Training</title><meta name="description" content="Build soccer workout plans, follow guided drills, and track your sessions."><link rel="icon" type="image/png" href="soccerstar-icon.png"><link rel="apple-touch-icon" href="soccerstar-icon.png"><script src="theme.js"></script><link rel="stylesheet" href="style.css"></head><body><header><div class="shell top"><button class="brand" data-go="home"><img src="soccerstar-mark.png" alt="" width="40" height="40"><span>Soccer<i>Star</i></span></button><div class="header-actions"><button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to Light Mode" title="Switch to Light Mode"><svg class="theme-sun" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2m0-14-2 2M7 17l-2 2"/></svg><svg class="theme-moon" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M20.5 15.5A8.7 8.7 0 0 1 8.5 3.5a8.8 8.8 0 1 0 12 12Z"/></svg></button><button class="avatar" data-go="account" aria-label="Account settings">SS</button></div></div></header><main class="shell" id="app"></main><nav aria-label="Main navigation"><div class="shell" id="nav"></div></nav><dialog class="goal-dialog card" id="training-completion-dialog" aria-labelledby="training-completion-title" aria-describedby="training-completion-details">
+ <img src="soccerstar-mark.png" width="64" height="64" alt="">
+ <h2 id="training-completion-title">Congratulations!</h2>
+ <div id="training-completion-details">
+  <p id="training-completion-message"></p>
+  <p id="weekly-goal-message" hidden>You also completed your weekly training goal.</p>
+ </div>
+ <form method="dialog"><button class="primary" autofocus>Done</button></form>
+</dialog>
+<dialog class="equipment-dialog card" id="equipment-dialog" aria-labelledby="equipment-title" aria-describedby="equipment-plan">
+ <h2 id="equipment-title">Equipment</h2>
+ <p id="equipment-plan"></p>
+ <div id="equipment-list"></div>
+ <form method="dialog"><button class="primary" autofocus>Done</button></form>
+</dialog>
+<dialog id="fullscreen-timer" class="fullscreen-timer" aria-labelledby="fullscreen-drill">
+ <div class="fullscreen-content">
+  <form method="dialog"><button>Back to drill</button></form>
+  <div class="fullscreen-readout">
+   <h2 id="fullscreen-drill"></h2>
+   <p id="fullscreen-status">Time remaining</p>
+   <div class="clock" id="fullscreen-clock"></div>
+   <div class="actions" id="fullscreen-controls"></div>
+  </div>
+ </div>
+</dialog><script src="app.js"></script></body></html>
