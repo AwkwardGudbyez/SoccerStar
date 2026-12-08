@@ -55,6 +55,7 @@
 .goal-dialog form{margin-top:20px}
 
 .developer-mode{margin-top:18px}
+.developer-gallery-link{display:inline-flex;align-items:center;min-height:44px;margin-top:6px;color:var(--lime);font-size:.925rem;font-weight:700;text-underline-offset:3px}
 .developer-mode .danger{background:#702f36;color:#fff}
 [data-theme="light"] .developer-mode .danger{background:#f6dfe0;color:#74272e}
 
@@ -190,6 +191,3 @@ ul.focus-progress{display:grid;gap:12px;list-style:none}
 .recommended-training>h2{color:var(--lime)}
 
 .plan-filters>.library-focus-filter{flex:1 1 220px;align-self:end}
-
-.home-footer{margin-top:14px}
-.home-footer a{display:inline-flex;align-items:center;min-height:44px;color:var(--lime);font-size:.925rem;font-weight:700;text-underline-offset:3px}

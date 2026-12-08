@@ -448,6 +448,7 @@ function accountSettings(){
   </section>
   <div class="settings-actions">${button('Log out','log-out')}</div>
   <details class="card warmup developer-mode"><summary>Developer Mode</summary>
+   <a class="developer-gallery-link" href="./gallery/">Screenshot gallery</a>
    <p>Clear your session history, weekly progress, and any saved session in this browser. Completed and removed drills and workout plans return to their lists.</p>
    <div class="actions">${button('Reset training progress','reset-progress','danger')}</div>
   </details>
@@ -582,9 +583,6 @@ function render(focus=false){
  case 'conflict':
   view=intro('','Session in progress',`You have a saved session for ${safe(a.plan.name)}. Starting ${safe(p.name)} will replace it.`)+
   `<div class="actions">${button(isDrill(p)?'Back to drill':'Back to workout plan','detail','',p.id)}${button('Resume saved session','resume','primary')}${button('Replace saved session','replace','',p.id)}</div>`;break;
- }
- if(page==='welcome'||page==='home'){
-  view+='<footer class="home-footer"><a href="./gallery/">Screenshot gallery</a></footer>';
  }
  app.innerHTML=(notice?`<p class="notice" role="status">${safe(notice)}</p>`:'')+view;
  if(focus){window.scrollTo(0,0);const heading=app.querySelector('h1');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}
