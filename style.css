@@ -190,3 +190,6 @@ ul.focus-progress{display:grid;gap:12px;list-style:none}
 .recommended-training>h2{color:var(--lime)}
 
 .plan-filters>.library-focus-filter{flex:1 1 220px;align-self:end}
+
+.home-footer{margin-top:14px}
+.home-footer a{display:inline-flex;align-items:center;min-height:44px;color:var(--lime);font-size:.925rem;font-weight:700;text-underline-offset:3px}
