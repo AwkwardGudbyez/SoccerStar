@@ -75,13 +75,12 @@ const save=()=>localStorage.setItem('soccerstar-v1',JSON.stringify(data));
 const all=()=>[...data.plans,...featuredWorkouts,...standard];
 const activePlans=()=>all().filter(plan=>!data.planStates[plan.id]);
 const additionalDrills=(plan)=>plan.additionalDrills??[];
-const addedMinutes=(drills)=>drills.reduce((total,drill)=>total+drill.duration,0);
-const plannedMinutes=(plan)=>plan.duration+addedMinutes(additionalDrills(plan));
+const plannedSeconds=(plan)=>drills(plan).reduce((total,drill)=>total+drill.durationSeconds,0);
 const planSorts={
  Default:null,
  'Name (A–Z)':(a,b)=>a.name.localeCompare(b.name),
- 'Shortest first':(a,b)=>plannedMinutes(a)-plannedMinutes(b),
- 'Longest first':(a,b)=>plannedMinutes(b)-plannedMinutes(a),
+ 'Shortest first':(a,b)=>plannedSeconds(a)-plannedSeconds(b),
+ 'Longest first':(a,b)=>plannedSeconds(b)-plannedSeconds(a),
  'Skill level':(a,b)=>skillLevels.indexOf(a.level)-skillLevels.indexOf(b.level)
 };
 const skillLevels=['Beginner','Returning','Intermediate','Advanced'];
@@ -104,9 +103,7 @@ const planCustomFocuses=(plan)=>plan.customFocuses??(plan.customFocus?[plan.cust
 const defaultFocuses=Object.keys(exercises);
 const focusKey=(name)=>name.trim().toLowerCase();
 const uniqueFocusNames=(names)=>Array.from(new Map(names.map(name=>[focusKey(name),name])).values());
-const planFocusNames=(plan)=>uniqueFocusNames([
- ...planFocuses(plan),...planCustomFocuses(plan),...additionalDrills(plan).map(drill=>drill.focus)
-]);
+const planFocusNames=(plan)=>uniqueFocusNames(drills(plan).map(drill=>drill.focus));
 const defaultFocusKeys=new Set(defaultFocuses.map(focusKey));
 data.customFocusOptions=uniqueFocusNames([
  ...data.customDrills.map(drill=>drill.focus),
@@ -125,10 +122,13 @@ function builtInDrill(focus,index,durationSeconds){
  const [name,tip,equipment]=exercises[focus][index];
  return {name,focus,tip,durationSeconds,equipment,demo:focus.toLowerCase().replaceAll(' ','-')+'-'+(index+1)};
 }
+const suggestionKey=(drill)=>drill.demo?`drill-${drill.demo}`:`custom-focus-${focusKey(drill.focus)}`;
 function drills(plan){
  if(plan.sequence)return plan.sequence.map(([focus,index,minutes])=>builtInDrill(focus,index,minutes*60));
  if(isDrill(plan))return [{name:plan.name,focus:plan.focus,tip:plan.instructions,durationSeconds:plan.duration*60,equipment:plan.equipment}];
- return [...generatedDrills(plan),...additionalDrills(plan).flatMap(drills)];
+ const omitted=new Set(plan.omittedSuggestedDrills);
+ const suggestions=generatedDrills(plan).filter(drill=>!omitted.has(suggestionKey(drill)));
+ return [...suggestions,...additionalDrills(plan).flatMap(drills)];
 }
 function generatedDrills(plan){
  const focuses=planFocuses(plan),customFocuses=planCustomFocuses(plan);
@@ -151,28 +151,65 @@ function generatedDrills(plan){
  ];
 }
 const drillLength=(seconds)=>seconds%60?`${seconds} sec`:`${seconds/60} min`;
+function workoutLengthLabel(plan){
+ const seconds=plannedSeconds(plan);
+ const minutes=Math.floor(seconds/60);
+ const remainder=seconds%60;
+ if(!minutes)return `${remainder} sec`;
+ return `${minutes} min${remainder?` ${remainder} sec`:''}`;
+}
 function planDrillChoices(plan){
  const choices=new Map(allDrills().filter(drill=>!data.planStates[drill.id]).map(drill=>[drill.id,drill]));
  for(const drill of additionalDrills(plan))choices.set(drill.id,drill);
  return choices;
 }
-const addedDrillsLabel=(count,minutes)=>count?`${count} selected · +${minutes} min`:'Optional';
-function additionalDrillPicker(plan){
- const existing=additionalDrills(plan);
- const selected=new Set(existing.map(drill=>drill.id));
- const choices=[...planDrillChoices(plan).values()];
- const groups=[['Built-in drills',choices.filter(drill=>drill.sequence)],['Custom drills',choices.filter(drill=>!drill.sequence)]];
- return `<details class="focus-picker" id="additional-drill-picker">
-  <summary><span>Add drills</span><span class="meta" id="added-drill-count" aria-live="polite">${addedDrillsLabel(selected.size,addedMinutes(existing))}</span></summary>
+function workoutDrillSummary(plan){
+ const count=drills(plan).length;
+ return count?`${count} ${count===1?'drill':'drills'} · ${workoutLengthLabel(plan)}`:'No drills selected';
+}
+function workoutDrillOptions(plan){
+ const suggestions=generatedDrills(plan);
+ const suggestedKeys=new Set(suggestions.map(suggestionKey));
+ const omitted=new Set(plan.omittedSuggestedDrills);
+ const added=new Set(additionalDrills(plan).map(drill=>drill.id));
+ const library=[...planDrillChoices(plan).values()].filter(drill=>added.has(drill.id)||!suggestedKeys.has(drill.id));
+ const option=(drill,name,id,duration,checked)=>`<label>
+  <input type="checkbox" name="${name}" value="${safe(id)}"${checked?' checked':''}>
+  <span>${safe(drill.name)}<span class="meta workout-drill-meta">${safe(drill.focus)} · ${duration}</span></span>
+ </label>`;
+ const group=(label,options)=>`<fieldset><legend>${label}</legend><div class="focus-options">${options}</div></fieldset>`;
+ const suggestedOptions=suggestions.map(drill=>option(drill,'suggestedDrills',suggestionKey(drill),drillLength(drill.durationSeconds),!omitted.has(suggestionKey(drill)))).join('');
+ const libraryOptions=(items)=>items.map(drill=>option(drill,'additionalDrills',drill.id,`${drill.duration} min`,added.has(drill.id))).join('');
+ const builtIn=libraryOptions(library.filter(drill=>drill.sequence));
+ const custom=libraryOptions(library.filter(drill=>!drill.sequence));
+ const groups=(suggestedOptions?group('Suggested from your focuses',suggestedOptions):'')+
+  (builtIn?group('More built-in drills',builtIn):'')+(custom?group('Custom drills',custom):'');
+ return groups||'<p>Select a training focus to get suggested drills.</p>';
+}
+function workoutDrillPicker(plan){
+ return `<details class="focus-picker" id="workout-drill-picker">
+  <summary><span>Choose drills</span><span class="meta" id="workout-drill-count" aria-live="polite">${workoutDrillSummary(plan)}</span></summary>
   <div class="focus-picker-panel">
-   <p>Choose drills to add after the generated sequence. Their listed times are added to the workout length.</p>
-   ${groups.filter(([,items])=>items.length).map(([label,items])=>`<fieldset><legend>${label}</legend>
-    <div class="focus-options">${items.map(drill=>`<label>
-     <input type="checkbox" name="additionalDrills" value="${safe(drill.id)}" data-minutes="${drill.duration}"${selected.has(drill.id)?' checked':''}>
-     <span>${safe(drill.name)}<span class="meta added-drill-meta">${safe(drill.focus)} · ${drill.duration} min</span></span>
-    </label>`).join('')}</div></fieldset>`).join('')||'<p>No active drills are available.</p>'}
+   <p>Keep the suggested drills you want, then choose any extras. Added drills go after the suggestions.</p>
+   <div class="workout-drill-options" id="workout-drill-options">${workoutDrillOptions(plan)}</div>
+   <p class="focus-error" id="workout-drill-error" role="alert" hidden>Choose at least one drill.</p>
   </div>
  </details>`;
+}
+function readWorkoutPlan(fields){
+ const choices=planDrillChoices(draft);
+ return {
+  name:fields.get('name').trim(),level:fields.get('level'),duration:Number(fields.get('duration')),
+  focuses:fields.getAll('focuses'),customFocuses:fields.getAll('customFocuses'),days:fields.getAll('days'),
+  omittedSuggestedDrills:draft.omittedSuggestedDrills??[],
+  additionalDrills:fields.getAll('additionalDrills').map(id=>choices.get(id)).filter(Boolean)
+ };
+}
+function updateWorkoutDrillPicker(form,rebuildOptions=false){
+ const plan=readWorkoutPlan(new FormData(form));
+ if(rebuildOptions)form.querySelector('#workout-drill-options').innerHTML=workoutDrillOptions(plan);
+ form.querySelector('#workout-drill-count').textContent=workoutDrillSummary(plan);
+ if(drills(plan).length)form.querySelector('#workout-drill-error').hidden=true;
 }
 const focusOption=(name,group,checked)=>`<label><input type="checkbox" name="${group}" value="${safe(name)}"${checked?' checked':''}><span>${safe(name)}</span></label>`;
 const focusSelectionCount=(count)=>count?`${count} selected`:'Select focuses';
@@ -185,14 +222,13 @@ function trainingFocusPicker(plan){
    <fieldset><legend>Default focuses</legend><div class="focus-options">${defaultFocuses.map(name=>focusOption(name,'focuses',defaults.includes(name))).join('')}</div></fieldset>
    <fieldset><legend>Custom focuses</legend><div class="focus-options" id="custom-focus-options">${data.customFocusOptions.map(name=>focusOption(name,'customFocuses',selectedCustom.has(focusKey(name)))).join('')}</div>
    <div class="add-custom-focus"><label>Add a custom focus<input id="new-custom-focus" maxlength="45" placeholder="e.g. Weak-foot control"></label>${button('Add','add-custom-focus')}</div></fieldset>
-   <p class="focus-error" id="focus-error" role="alert" hidden>Choose at least one training focus.</p>
   </div>
  </details>`;
 }
 function updateFocusPicker(picker){
  const count=picker.querySelectorAll('input:checked').length;
  picker.querySelector('#focus-selection-count').textContent=focusSelectionCount(count);
- if(count)picker.querySelector('#focus-error').hidden=true;
+ updateWorkoutDrillPicker(picker.closest('form'),true);
 }
 function addCustomFocus(picker){
  const input=picker.querySelector('#new-custom-focus');
@@ -252,7 +288,7 @@ function weeklyMessage(count){
  return `<strong class="weekly-message-title">${title}</strong><span>${message}</span>`;
 }
 const stat=(value,label)=>`<div class="card stat"><strong>${value}</strong><span>${label}</span></div>`;
-const stats=(sessions=weekly())=>`<div class="stats">${stat(sessions.length+' / '+data.settings.weeklyGoal,'Sessions')}${stat(sessions.reduce((n,h)=>n+plannedMinutes(h.plan),0),'Estimated minutes')}${stat(sessions.reduce((n,h)=>n+drills(h.plan).length,0),'Drills completed')}</div>`;
+const stats=(sessions=weekly())=>`<div class="stats">${stat(sessions.length+' / '+data.settings.weeklyGoal,'Sessions')}${stat(Math.round(sessions.reduce((n,h)=>n+plannedSeconds(h.plan),0)/6)/10,'Estimated minutes')}${stat(sessions.reduce((n,h)=>n+drills(h.plan).length,0),'Drills completed')}</div>`;
 function weeklyFocusProgress(sessions){
  const names=new Map(focusNames().map(name=>[focusKey(name),name]));
  const totals=new Map(defaultFocuses.map(name=>[focusKey(name),0]));
@@ -274,7 +310,7 @@ function weeklyFocusProgress(sessions){
 }
 const trainingThumbnails={'Ball control':'ball-control',Passing:'passing',Shooting:'shooting',Goalkeeping:'goalkeeping'};
 const trainingThumbnail=(plan)=>{
- const focus=planFocuses(plan)[0];
+ const focus=planFocusNames(plan)[0];
  const image=Object.hasOwn(trainingThumbnails,focus)?trainingThumbnails[focus]:'custom';
  return `<img class="training-thumb" src="thumbnails/${image}.webp" alt="" width="72" height="48" loading="lazy" decoding="async" draggable="false">`;
 };
@@ -288,10 +324,11 @@ const goalList=new Intl.ListFormat('en',{style:'long',type:'conjunction'});
 function planOverview(plan){
  if(isDrill(plan))return drills(plan)[0].tip;
  if(plan.description)return plan.description;
- const goals=planFocuses(plan).map(focus=>focusGoals[focus]);
+ const focuses=planFocusNames(plan);
+ const goals=focuses.filter(focus=>Object.hasOwn(focusGoals,focus)).map(focus=>focusGoals[focus]);
  const builtIn=goals.length?`Work to ${goalList.format(goals)}.`:'';
- const focuses=planCustomFocuses(plan);
- const custom=focuses.length?`Practice ${goalList.format(focuses)} with ${focuses.length===1?'a drill':'drills'} you choose.`:'';
+ const customFocuses=focuses.filter(focus=>!Object.hasOwn(focusGoals,focus));
+ const custom=customFocuses.length?`Practice ${goalList.format(customFocuses)}.`:'';
  return [builtIn,custom].filter(Boolean).join(' ');
 }
 const skillBadge=(level)=>`<span class="skill-badge" data-level="${safe(level)}">${safe(level)}</span>`;
@@ -302,7 +339,7 @@ function planRow(plan,showThumbnail=false,completed=false){
  const preview=showThumbnail?trainingThumbnail(plan):`<span class="icon">${mark(icon)}</span>`;
  const category=isIndividual?focusLabel(plan):skillBadge(plan.level);
  const count=isIndividual?0:drills(plan).length;
- const timeLabel=`${plannedMinutes(plan)} min`;
+ const timeLabel=workoutLengthLabel(plan);
  const countLabel=count?`${count} ${count===1?'drill':'drills'}`:'';
  const metadata=page==='plans'?[countLabel,timeLabel]:[timeLabel,countLabel];
  return `<article class="card plan${completed?' trained-this-week':''}">
@@ -417,7 +454,7 @@ function libraryRows(items,completed,library){
  const {trainingFocus,skillLevel,workoutLength}=data.settings;
  const preferred=focusKey(trainingFocus);
  const score=(item)=>2*Number(planFocusNames(item).some(name=>focusKey(name)===preferred))+Number(item.level===skillLevel);
- const lengthDifference=(item)=>library==='plans'?Math.abs(plannedMinutes(item)-workoutLength):0;
+ const lengthDifference=(item)=>library==='plans'?Math.abs(plannedSeconds(item)-workoutLength*60):0;
  const suggestions=items.filter(item=>!completed.has(item.id))
   .sort((a,b)=>score(b)-score(a)||lengthDifference(a)-lengthDifference(b))
   .slice(0,2);
@@ -435,7 +472,7 @@ function archivedTraining(items,id,label){
  return `<section class="section"><details id="${id}" class="card warmup training-archive"><summary>Completed and removed ${label} <span class="meta">${inactive.length}</span></summary>
  <div class="list">${inactive.map(plan=>`<div><p class="meta plan-state">${data.planStates[plan.id]==='complete'?'Completed':'Removed'}</p>${planRow(plan,true)}<div class="plan-management">${restorePlan(plan)}</div></div>`).join('')}</div></details></section>`;
 }
-const history=(showThumbnail=false)=>data.history.length?`<div class="list">${data.history.map(h=>`<article class="card ${showThumbnail?'training-summary':''}">${showThumbnail?trainingThumbnail(h.plan):''}<div><div class="row"><h3>${safe(h.plan.name)}</h3><span class="meta">${new Date(h.at).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span></div><p>${plannedMinutes(h.plan)} min estimated · ${safe(h.difficulty)}</p>${h.notes?`<p>${safe(h.notes)}</p>`:''}</div></article>`).join('')}</div>`:'<p class="card empty">Your completed sessions will appear here.</p>';
+const history=(showThumbnail=false)=>data.history.length?`<div class="list">${data.history.map(h=>`<article class="card ${showThumbnail?'training-summary':''}">${showThumbnail?trainingThumbnail(h.plan):''}<div><div class="row"><h3>${safe(h.plan.name)}</h3><span class="meta">${new Date(h.at).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span></div><p>${workoutLengthLabel(h.plan)} estimated · ${safe(h.difficulty)}</p>${h.notes?`<p>${safe(h.notes)}</p>`:''}</div></article>`).join('')}</div>`:'<p class="card empty">Your completed sessions will appear here.</p>';
 const avatarInitials=()=>data.name?Array.from(data.name).slice(0,2).join('').toUpperCase():'SS';
 const settingsSaveButton=(label)=>`<div class="settings-actions"><button class="primary">${label}</button><p class="settings-saved" role="status"></p></div>`;
 function accountSettings(){
@@ -513,7 +550,7 @@ function render(focus=false){
  case 'home': {
   const active=prioritizeUntrained(activePlans(),completed);
   const featured=a?.plan||active[0];
-  const sub=a?(a.index===drills(a.plan).length?'Ready to log results':`Paused · Drill ${a.index+1} of ${drills(a.plan).length}`):featured?`${featured.level?featured.level+' · ':''}${plannedMinutes(featured)} min · ${focusLabel(featured)}`:'Create a workout plan or restore one in Training.';
+  const sub=a?(a.index===drills(a.plan).length?'Ready to log results':`Paused · Drill ${a.index+1} of ${drills(a.plan).length}`):featured?`${featured.level?featured.level+' · ':''}${workoutLengthLabel(featured)} · ${focusLabel(featured)}`:'Create a workout plan or restore one in Training.';
   view=intro('Training dashboard',data.name?'Ready, '+safe(data.name)+'?':'Ready to train?',weeklyMessage(weekly().length))+
   `<section class="hero"><div><span class="tag">${a?'Continue training':'Next session'}</span><h2>${featured?safe(featured.name):'No active workout plans'}</h2><p>${sub}</p>${featured?button(a?'Resume session':'Start session',a?'resume':'start','primary',featured.id):createButton('Create workout plan','create')}</div></section>
   <section class="section"><div class="row"><h2>This week</h2>${button('View progress','progress','text')}</div>${stats()}</section>
@@ -553,7 +590,7 @@ function render(focus=false){
    ${data.planStates[p.id]?`<div class="plan-management">${restorePlan(p)}</div>`:''}`;
    break;
   }
-  view=button('Back to workout plans','plans','text crumb')+intro(focusLabel(p),safe(p.name),`${skillBadge(p.level)} · ${plannedMinutes(p)} min${p.days?.length?' · '+safe(p.days.join(', ')):''}`)+
+  view=button('Back to workout plans','plans','text crumb')+intro(focusLabel(p),safe(p.name),`${skillBadge(p.level)} · ${workoutLengthLabel(p)}${p.days?.length?' · '+safe(p.days.join(', ')):''}`)+
   (p.description?`<p class="workout-description">${safe(p.description)}</p>`:'')+
   `<div class="actions workout-actions">${a?.plan.id===p.id?button('Resume session','resume','primary',p.id):data.planStates[p.id]?'':button('Start session','start','primary',p.id)}${data.plans.some(x=>x.id===p.id)?button('Edit workout plan','edit','',p.id):''}</div>`+
   warmupSection()+`<div class="row"><h2>Workout sequence</h2>${equipmentButton}</div><div class="list">${drills(p).map((d,index)=>`<article class="card workout-step"><span class="step-number" aria-label="Drill ${index+1}">${index+1}</span><div class="step-copy"><div class="row"><h3>${safe(d.name)}</h3><span class="meta">${drillLength(d.durationSeconds)}</span></div><p class="drill-instructions">${safe(d.tip)}</p></div></article>`).join('')}</div>
@@ -561,7 +598,7 @@ function render(focus=false){
  case 'create': {
   const settings=data.settings;
   const defaultFocus=defaultFocuses.includes(settings.trainingFocus);
-  const d=draft||{
+  const d=draft??={
    name:'',level:settings.skillLevel,duration:settings.workoutLength,days:[],
    focuses:defaultFocus?[settings.trainingFocus]:[],
    customFocuses:defaultFocus?[]:[settings.trainingFocus]
@@ -571,11 +608,11 @@ function render(focus=false){
   <label>Skill level<select name="level">${options(skillLevels,d.level)}</select></label>
   ${trainingFocusPicker(d)}
   <label>Generated workout length (minutes)<select name="duration">${options(workoutLengths,d.duration)}</select></label>
-  ${additionalDrillPicker(d)}
+  ${workoutDrillPicker(d)}
   <fieldset><legend>Preferred days (optional)</legend><div class="checks">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day=>`<label><input type="checkbox" name="days" value="${day}" ${d.days?.includes(day)?'checked':''}>${day}</label>`).join('')}</div></fieldset>
   <button class="primary">Review plan</button></form>`;break;}
  case 'review':
-  view=intro('Workout plan preview',safe(draft.name),`${skillBadge(draft.level)} · ${focusLabel(draft)} · ${plannedMinutes(draft)} min${draft.days.length?' · '+draft.days.join(', '):''}`)+
+  view=intro('Workout plan preview',safe(draft.name),`${skillBadge(draft.level)} · ${focusLabel(draft)} · ${workoutLengthLabel(draft)}${draft.days.length?' · '+draft.days.join(', '):''}`)+
   warmupSection()+`<div class="row"><h2>Workout sequence</h2>${equipmentButton}</div><div class="list">`+drills(draft).map(d=>`<article class="card row"><h3>${safe(d.name)}</h3><span>${drillLength(d.durationSeconds)}</span></article>`).join('')+
   '</div><div class="actions">'+button('Adjust plan','adjust')+button('Save plan','save-plan','primary')+'</div>';break;
  case 'training': {
@@ -828,11 +865,15 @@ app.addEventListener('keydown',e=>{
 });
 document.addEventListener('change',e=>{
  const {id,value}=e.target;
- if(e.target.name==='additionalDrills'&&e.target.type==='checkbox'){
-  const picker=e.target.closest('#additional-drill-picker');
-  const checked=[...picker.querySelectorAll('input:checked')];
-  const minutes=checked.reduce((total,option)=>total+Number(option.dataset.minutes),0);
-  picker.querySelector('#added-drill-count').textContent=addedDrillsLabel(checked.length,minutes);
+ const workoutForm=e.target.closest('#plan-form');
+ if(workoutForm&&e.target.name==='suggestedDrills'){
+  const omitted=new Set(draft.omittedSuggestedDrills);
+  if(e.target.checked)omitted.delete(value);
+  else omitted.add(value);
+  draft.omittedSuggestedDrills=[...omitted];
+ }
+ if(workoutForm&&['suggestedDrills','additionalDrills','duration'].includes(e.target.name)){
+  updateWorkoutDrillPicker(workoutForm,e.target.name==='duration');
   return;
  }
  const libraryPicker=e.target.closest('[data-library-focus]');
@@ -921,18 +962,16 @@ app.addEventListener('submit',e=>{
  const fields=new FormData(e.target);
  let completedPlan=null,reachedWeeklyGoal=false;
  if(e.target.id==='plan-form'){
-  const name=fields.get('name').trim();if(!name){e.target.elements.name.focus();return;}
-  const focuses=fields.getAll('focuses');
-  const customFocuses=fields.getAll('customFocuses');
-  if(!focuses.length&&!customFocuses.length){
-   picker.open=true;
-   picker.querySelector('#focus-error').hidden=false;
-   picker.querySelector('summary').focus();
+  const plan=readWorkoutPlan(fields);
+  if(!plan.name){e.target.elements.name.focus();return;}
+  if(!drills(plan).length){
+   const drillPicker=e.target.querySelector('#workout-drill-picker');
+   drillPicker.open=true;
+   drillPicker.querySelector('#workout-drill-error').hidden=false;
+   drillPicker.querySelector('summary').focus();
    return;
   }
-  const choices=planDrillChoices(draft??{});
-  const selectedDrills=fields.getAll('additionalDrills').map(id=>choices.get(id)).filter(Boolean);
-  draft={name,level:fields.get('level'),focuses,customFocuses,duration:Number(fields.get('duration')),days:fields.getAll('days'),additionalDrills:selectedDrills};page='review';
+  draft=plan;page='review';
  }else if(e.target.id==='drill-form'){
   if(!saveCustomDrill(e.target,fields))return;
  }else if(e.target.id==='result-form'){

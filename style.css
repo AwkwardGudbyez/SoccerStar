@@ -131,7 +131,8 @@
 .focus-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:6px}
 .focus-options label{display:flex;align-items:center;gap:9px;min-height:44px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;overflow-wrap:anywhere}
 .focus-options input{flex:none;width:17px;height:17px;min-height:0;margin:0;accent-color:var(--lime)}
-.added-drill-meta{display:block;font-weight:400}
+.workout-drill-options{display:grid;gap:16px}
+.workout-drill-meta{display:block;font-weight:400}
 .add-custom-focus{display:flex;align-items:end;gap:8px}
 .add-custom-focus label{flex:1;min-width:0;font-size:.875rem}
 #custom-focus-options:not(:empty){margin-bottom:10px}
