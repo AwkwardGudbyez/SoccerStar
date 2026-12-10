@@ -8,8 +8,20 @@
 </script>
 <script>
     (() => {
-        const version = new URLSearchParams(window.location.search).get('version');
-        if (version !== 'A' && version !== 'B') return;
+        const storageKey = 'soccerstar-workout-button-variant';
+        const isVersion = (value) => value === 'A' || value === 'B';
+        const requested = new URLSearchParams(window.location.search).get('version');
+        const override = isVersion(requested) ? requested : null;
+        const pickVersion = () => Math.random() < 0.5 ? 'A' : 'B';
+        let assigned;
+        try {
+            const saved = localStorage.getItem(storageKey);
+            assigned = isVersion(saved) ? saved : override ?? pickVersion();
+            if (saved !== assigned) localStorage.setItem(storageKey, assigned);
+        } catch {
+            assigned ??= override ?? pickVersion();
+        }
+        const version = override ?? assigned;
         document.documentElement.dataset.experimentVersion = version;
         window.clarity('set', 'soccerstar_version', version);
     })();
