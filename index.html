@@ -6,6 +6,14 @@
         y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
     })(window, document, "clarity", "script", "zqmdek0swl");
 </script>
+<script>
+    (() => {
+        const version = new URLSearchParams(window.location.search).get('version');
+        if (version !== 'A' && version !== 'B') return;
+        document.documentElement.dataset.experimentVersion = version;
+        window.clarity('set', 'soccerstar_version', version);
+    })();
+</script>
 </head><body><header><div class="shell top"><button class="brand" data-go="home"><img src="soccerstar-mark.png" alt="" width="40" height="40"><span>Soccer<i>Star</i></span></button><div class="header-actions"><button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to Light Mode" title="Switch to Light Mode"><svg class="theme-sun" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2m0-14-2 2M7 17l-2 2"/></svg><svg class="theme-moon" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M20.5 15.5A8.7 8.7 0 0 1 8.5 3.5a8.8 8.8 0 1 0 12 12Z"/></svg></button><button class="avatar" data-go="account" aria-label="Account settings">SS</button></div></div></header><main class="shell" id="app"></main><nav aria-label="Main navigation"><div class="shell" id="nav"></div></nav><dialog class="goal-dialog card" id="training-completion-dialog" aria-labelledby="training-completion-title" aria-describedby="training-completion-details">
  <img src="soccerstar-mark.png" width="64" height="64" alt="">
  <h2 id="training-completion-title">Congratulations!</h2>
@@ -31,4 +39,4 @@
    <div class="actions" id="fullscreen-controls"></div>
   </div>
  </div>
-</dialog><script src="app.js?v=choose-drills"></script></body></html>
+</dialog><script src="app.js?v=workout-ab-test"></script></body></html>

@@ -70,6 +70,10 @@ let page=signedIn()?'home':'welcome', selected='ball', filter='All levels', noti
 const libraryFocuses={drills:new Set(),plans:new Set()};
 const app=document.querySelector('#app');
 const fullscreenTimer=document.querySelector('#fullscreen-timer');
+const experimentVersion=document.documentElement.dataset.experimentVersion;
+function trackWorkoutTest(event){
+ if(experimentVersion)window.clarity?.('event',event);
+}
 const safe=(x)=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const save=()=>localStorage.setItem('soccerstar-v1',JSON.stringify(data));
 const all=()=>[...data.plans,...featuredWorkouts,...standard];
@@ -626,13 +630,16 @@ function render(focus=false){
  case 'session': {
   const ds=drills(a.plan), ex=ds[a.index], remaining=seconds(a);
   const individual=isDrill(a.plan);
+  const completeAboveTimer=experimentVersion==='B'&&!individual;
+  const completeDrillButton=button('Complete drill','complete','primary');
   view=intro(individual?focusLabel(a.plan):'Guided workout',safe(a.plan.name),individual?'':`Drill ${a.index+1} of ${ds.length}`)+
   (!individual&&a.index===0?warmupSection():'')+`
   <article class="card">${individual?'':`<h2>${safe(ex.name)}</h2>`}
   ${ex.demo?demoVideo(ex.demo,ex.name):''}<p class="drill-instructions">${safe(ex.tip)}</p></article>
   <div class="track" role="progressbar" aria-label="Drills completed" aria-valuenow="${a.index}" aria-valuemax="${ds.length}"><span style="width:${a.index/ds.length*100}%"></span></div>
+  ${completeAboveTimer?`<div class="actions">${completeDrillButton}</div>`:''}
   <article class="card timer section"><span class="tag">Time remaining</span><div class="clock" id="clock">${time(remaining)}</div><div class="actions" id="timer-controls">${timerButton(a,ex)}${a.until?button('Full screen','show-timer'):''}</div></article>
-  <div class="actions">${button('Save and exit','exit')}${button('Complete drill','complete','primary')}</div>`;break;}
+  <div class="actions">${button('Save and exit','exit')}${completeAboveTimer?'':completeDrillButton}</div>`;break;}
  case 'results':
   view=intro('',isDrill(a.plan)?'Drill complete':'Workout complete',safe(a.plan.name))+
   `<form id="result-form" class="card"><label>How difficult was the session?<select name="difficulty">${options(['Easy','Just right','Challenging'],'Just right')}</select></label>
@@ -726,8 +733,12 @@ document.addEventListener('click',e=>{
  }
  case 'save-plan': {
   const plan={...draft,id:editing||uid()};
+  const createdInVersion=editing?data.plans.find(item=>item.id===editing)?.createdInVersion:experimentVersion;
+  if(createdInVersion)plan.createdInVersion=createdInVersion;
   data.plans=editing?data.plans.map(p=>p.id===editing?plan:p):[plan,...data.plans];
-  selected=plan.id;save();page='detail';notice='Workout plan saved.';break;}
+  selected=plan.id;save();page='detail';notice='Workout plan saved.';
+  if(!editing)trackWorkoutTest('workout_plan_created');
+  break;}
  case 'complete-plan':
  case 'remove-plan':
  case 'restore-plan': {
@@ -979,8 +990,11 @@ app.addEventListener('submit',e=>{
   const goal=data.settings.weeklyGoal;
   const alreadyReachedGoal=weekly().length>=goal;
   completedPlan=data.active.plan;
+  const completedTestPlan=experimentVersion&&completedPlan.createdInVersion===experimentVersion&&
+   !data.history.some(session=>session.plan.id===completedPlan.id);
   data.history.unshift({plan:completedPlan,at:Date.now(),difficulty:fields.get('difficulty'),notes:fields.get('notes').trim()});
   data.active=null;save();notice='Session logged.';page='progress';
+  if(completedTestPlan)trackWorkoutTest('workout_plan_created_and_completed');
   reachedWeeklyGoal=!alreadyReachedGoal&&weekly().length>=goal;
  }else{
   saveAccountSettings(e.target,fields);
