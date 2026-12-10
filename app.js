@@ -74,6 +74,17 @@ const experimentVersion=document.documentElement.dataset.experimentVersion;
 function trackWorkoutTest(event){
  if(experimentVersion)window.clarity?.('event',event);
 }
+function trackWorkoutCompletion(plan,completedAt){
+ const elapsed=completedAt-plan.creationStartedAt;
+ if(Number.isFinite(plan.creationStartedAt)&&elapsed>=0){
+  let bucket='60s+';
+  if(elapsed<10000)bucket='0-10s';
+  else if(elapsed<30000)bucket='10-30s';
+  else if(elapsed<60000)bucket='30-60s';
+  window.clarity?.('set','time_to_complete',bucket);
+ }
+ trackWorkoutTest('completed');
+}
 const safe=(x)=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const save=()=>localStorage.setItem('soccerstar-v1',JSON.stringify(data));
 const all=()=>[...data.plans,...featuredWorkouts,...standard];
@@ -205,6 +216,7 @@ function readWorkoutPlan(fields){
  return {
   name:fields.get('name').trim(),level:fields.get('level'),duration:Number(fields.get('duration')),
   focuses:fields.getAll('focuses'),customFocuses:fields.getAll('customFocuses'),days:fields.getAll('days'),
+  createdInVersion:draft.createdInVersion,creationStartedAt:draft.creationStartedAt,
   omittedSuggestedDrills:draft.omittedSuggestedDrills??[],
   additionalDrills:fields.getAll('additionalDrills').map(id=>choices.get(id)).filter(Boolean)
  };
@@ -604,6 +616,7 @@ function render(focus=false){
   const defaultFocus=defaultFocuses.includes(settings.trainingFocus);
   const d=draft??={
    name:'',level:settings.skillLevel,duration:settings.workoutLength,days:[],
+   createdInVersion:experimentVersion,creationStartedAt:Date.now(),
    focuses:defaultFocus?[settings.trainingFocus]:[],
    customFocuses:defaultFocus?[]:[settings.trainingFocus]
   };
@@ -733,8 +746,6 @@ document.addEventListener('click',e=>{
  }
  case 'save-plan': {
   const plan={...draft,id:editing||uid()};
-  const createdInVersion=editing?data.plans.find(item=>item.id===editing)?.createdInVersion:experimentVersion;
-  if(createdInVersion)plan.createdInVersion=createdInVersion;
   data.plans=editing?data.plans.map(p=>p.id===editing?plan:p):[plan,...data.plans];
   selected=plan.id;save();page='detail';notice='Workout plan saved.';
   if(!editing)trackWorkoutTest('workout_plan_created');
@@ -990,11 +1001,12 @@ app.addEventListener('submit',e=>{
   const goal=data.settings.weeklyGoal;
   const alreadyReachedGoal=weekly().length>=goal;
   completedPlan=data.active.plan;
+  const completedAt=Date.now();
   const completedTestPlan=experimentVersion&&completedPlan.createdInVersion===experimentVersion&&
    !data.history.some(session=>session.plan.id===completedPlan.id);
-  data.history.unshift({plan:completedPlan,at:Date.now(),difficulty:fields.get('difficulty'),notes:fields.get('notes').trim()});
+  data.history.unshift({plan:completedPlan,at:completedAt,difficulty:fields.get('difficulty'),notes:fields.get('notes').trim()});
   data.active=null;save();notice='Session logged.';page='progress';
-  if(completedTestPlan)trackWorkoutTest('workout_plan_created_and_completed');
+  if(completedTestPlan)trackWorkoutCompletion(completedPlan,completedAt);
   reachedWeeklyGoal=!alreadyReachedGoal&&weekly().length>=goal;
  }else{
   saveAccountSettings(e.target,fields);
